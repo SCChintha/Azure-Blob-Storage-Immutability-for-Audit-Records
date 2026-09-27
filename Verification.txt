@@ -1,0 +1,255 @@
+1.SET THE VARIABLES
+
+$RG="rg-blob-immutability"
+$CONTAINER="audit-records"
+$BLOB="audit-001.json"
+$STORAGE="auditimmutability7655"
+
+**verify :
+
+Write-Host "RG        : $RG"
+Write-Host "Storage   : $STORAGE"
+Write-Host "Container : $CONTAINER"
+Write-Host "Blob      : $BLOB"
+
+we get output of the all
+===============================================================
+2.Verify Azure Storage Account
+
+az storage account show `
+  --name $STORAGE `
+  --resource-group $RG `
+  --query "{Name:name,Location:primaryLocation,Kind:kind,SKU:sku.name}" `
+  --output table
+
+o/p:
+
+Name                   Location       Kind       SKU
+---------------------  -------------  ---------  ------------
+auditimmutability7655  southeastasia  StorageV2  Standard_LRS
+
+====================================================================
+3.Verify Blob Versioning
+
+az storage account blob-service-properties show `
+  --account-name $STORAGE `
+  --resource-group $RG `
+  --query isVersioningEnabled `
+  --output tsv
+
+o/p:
+true
+
+==========================================
+4. Verify the container
+
+az storage container list `
+  --account-name $STORAGE `
+  --auth-mode login `
+  --output table
+
+o/p:
+
+Name           Lease Status    Last Modified
+-------------  --------------  -------------------------
+audit-records                  2026-09-26T19:28:22+00:00
+
+=========================================================
+5. Verify 1 day retention policy
+
+az storage container immutability-policy show `
+  --account-name $STORAGE `
+  --container-name $CONTAINER `
+  --output table
+
+o/p:
+
+ImmutabilityPeriodSinceCreationInDays    Name     ResourceGroup         State
+---------------------------------------  -------  --------------------  -------
+1                                        default  rg-blob-immutability  Locked
+
+Time-Based Retention
+        │
+        └── 1 Day ✅
+and
+Policy LOCKED 🔒
+
+===========================================================
+
+6. Verify legal hold
+
+az storage container legal-hold show `
+  --account-name $STORAGE `
+  --container-name $CONTAINER `
+  --output json
+
+o/p:
+
+{
+  "hasLegalHold": true,
+  "protectedAppendWritesHistory": null,
+  "tags": [
+    {
+      "objectIdentifier": "3155fe28-b4d3-4431-89cb-b5ab2bb7b199",
+      "tag": "audit2026",
+      "tenantId": "808cc83e-a546-47e7-a03f-73a1ebba24f3",
+      "timestamp": "2026-09-26T19:24:35.210807+00:00",
+      "upn": "2400030039@kluniversity.in"
+    }
+  ]
+}
+
+========================================
+
+7.Test DELETE protection
+
+az storage blob delete `
+  --account-name $STORAGE `
+  --container-name $CONTAINER `
+  --name $BLOB `
+  --auth-mode login
+
+o/p:
+This operation is not permitted as the blob is immutable due to one or more legal holds.
+RequestId:caf60858-201e-0061-252b-4e2a07000000
+Time:2026-09-27T02:54:22.4868593Z
+ErrorCode:BlobImmutableDueToLegalHold
+
+=============================
+
+8.Confirm blob survived?
+
+az storage blob list `
+  --account-name $STORAGE `
+  --container-name $CONTAINER `
+  --auth-mode login `
+  --output table
+
+o/p:
+
+Name            Blob Type    Blob Tier    Length    Content Type      Last Modified              Snapshot
+--------------  -----------  -----------  --------  ----------------  -------------------------  ----------
+audit-001.json  BlockBlob    Hot          233       application/json  2026-09-26T18:57:54+00:00
+
+DELETE → ❌ BLOCKED
+Blob → STILL EXISTS ✅
+
+===========================================
+
+9.Test MODIFY protection
+
+Because your policy is locked, don't modify the original file.
+Create a temporary modified file:
+
+@"
+{
+  "auditId": "AUDIT-001",
+  "transactionId": "TXN-2026-001",
+  "userId": "STUDENT-001",
+  "action": "UNAUTHORIZED_MODIFICATION",
+  "amount": 999999,
+  "currency": "INR",
+  "status": "MODIFIED"
+}
+"@ | Out-File -Encoding utf8 ./modified-audit.json
+
+Now attempt the overwrite:
+
+az storage blob upload `
+  --account-name $STORAGE `
+  --container-name $CONTAINER `
+  --name $BLOB `
+  --file ./modified-audit.json `
+  --auth-mode login `
+  --overwrite true
+
+final output:
+
+This operation is not permitted as the blob is immutable due to one or more legal holds.
+RequestId:f901b4bd-b01e-0073-572c-4e51d7000000
+Time:2026-09-27T02:59:42.2819221Z
+ErrorCode:BlobImmutableDueToLegalHold
+If you want to overwrite the existing one, please add --overwrite in your command.
+
+MODIFY
+   │
+   ▼
+❌ BLOCKED
+
+==========================================================
+
+10.Verify the original record
+
+download the blob:
+
+az storage blob download `
+  --account-name $STORAGE `
+  --container-name $CONTAINER `
+  --name $BLOB `
+  --file ./final-verification.json `
+  --auth-mode login
+
+then:
+
+Get-Content ./final-verification.json
+
+o/p:
+{
+  "auditId": "AUDIT-001",
+  "transactionId": "TXN-2026-001",
+  "userId": "STUDENT-001",
+  "action": "FINANCIAL_RECORD_CREATED",
+  "amount": 25000,
+  "currency": "INR",
+  "timestamp": "2026-09-26T10:00:00Z",
+  "status": "SUCCESS"
+}
+This tells no record have been modified, by downloading only we can check the data soo we need to download the blob first
+
+=========================================================
+
+FINAL VERIFICATION RESULT :
+
+                    AUDIT APPLICATION
+                           │
+                           ▼
+                 ┌──────────────────┐
+                 │ Azure Blob        │
+                 │ Storage Account   │
+                 └────────┬─────────┘
+                          │
+                          ▼
+                 ┌──────────────────┐
+                 │ audit-records     │
+                 │ Container         │
+                 └────────┬─────────┘
+                          │
+                          ▼
+                  audit-001.json
+                          │
+             ┌────────────┴────────────┐
+             │                         │
+             ▼                         ▼
+     Time-Based Retention         Legal Hold
+          1 Day                    audit2026
+             │                         │
+             └────────────┬────────────┘
+                          ▼
+                  Policy LOCKED 🔒
+                          │
+             ┌────────────┴────────────┐
+             ▼                         ▼
+         DELETE                     MODIFY
+             │                         │
+             ▼                         ▼
+        ❌ BLOCKED                 ❌ BLOCKED
+                          │
+                          ▼
+                    READ RECORD
+                          │
+                          ▼
+                       ✅Yes
+
+=================================================
+
+

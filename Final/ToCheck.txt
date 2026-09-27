@@ -1,0 +1,87 @@
+Screenshot 1 — Storage Account
+Show:
+Storage Account
+Versioning: Enabled
+
+Screenshot 2 — Audit Blob
+audit-records
+    └── audit-001.json
+
+Screenshot 3 — Retention Policy
+Retention: 1 day
+State: Unlocked
+
+Screenshot 4 — Delete blocked
+az storage blob delete
+        ↓
+❌ Operation rejected
+
+Screenshot 5 — Overwrite blocked
+az storage blob upload --overwrite
+        ↓
+❌ Operation rejected
+
+Screenshot 6 — Legal Hold
+hasLegalHold: true
+tags:
+  audit2026
+
+Screenshot 7 — Locked Policy
+Retention: 1 day
+State: Locked
+
+Screenshot 8 — Final Delete blocked
+DELETE
+  ↓
+❌ BLOCKED
+
+Screenshot 9 — Record preserved
+audit-001.json
+
+Screenshot 10 — Original record readable
+FINANCIAL_RECORD_CREATED
+25000 INR
+SUCCESS
+
+
+==============================================================================================
+                    AUDIT APPLICATION
+                           │
+                           ▼
+                 ┌──────────────────┐
+                 │ Azure Blob        │
+                 │ Storage Account   │
+                 └────────┬─────────┘
+                          │
+                          ▼
+                 ┌──────────────────┐
+                 │ audit-records     │
+                 │ Container         │
+                 └────────┬─────────┘
+                          │
+                          ▼
+                  audit-001.json
+                          │
+             ┌────────────┴────────────┐
+             │                         │
+             ▼                         ▼
+     Time-Based Retention         Legal Hold
+          1 Day                    audit2026
+             │                         │
+             └────────────┬────────────┘
+                          ▼
+                  Policy LOCKED
+                          │
+             ┌────────────┴────────────┐
+             ▼                         ▼
+         DELETE                     MODIFY
+             │                         │
+             ▼                         ▼
+        ❌ BLOCKED                 ❌ BLOCKED
+                          │
+                          ▼
+                    READ RECORD
+                          │
+                          ▼
+                       ✅
+

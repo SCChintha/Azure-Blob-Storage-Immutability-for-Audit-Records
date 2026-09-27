@@ -1,0 +1,108 @@
+                    USER / APPLICATION
+                           │
+                           ▼
+                  ┌─────────────────┐
+                  │ Azure CLI / App  │
+                  └────────┬────────┘
+                           │
+                           ▼
+                ┌──────────────────────┐
+                │ Azure Storage Account │
+                │                      │
+                │ Blob Versioning      │
+                │ Enabled              │
+                └──────────┬───────────┘
+                           │
+                           ▼
+                 ┌──────────────────┐
+                 │  audit-records   │
+                 │    Container     │
+                 └────────┬─────────┘
+                          │
+             ┌────────────┴────────────┐
+             │                         │
+             ▼                         ▼
+      Time-Based Policy          Legal Hold
+          1 day                investigation
+             │                         │
+             └────────────┬────────────┘
+                          ▼
+                  ┌───────────────┐
+                  │ Immutable WORM│
+                  │     Storage   │
+                  └───────┬───────┘
+                          │
+             ┌────────────┼────────────┐
+             ▼            ▼            ▼
+          READ ✅      DELETE ❌    MODIFY ❌
+
+
+================================================================================
+
+1. Resource Group
+       ↓
+2. Storage Account
+       ↓
+3. Enable Versioning
+       ↓
+4. Container
+       ↓
+5. Upload audit JSON
+       ↓
+6. 1-day unlocked retention
+       ↓
+7. DELETE test ❌
+       ↓
+8. OVERWRITE test ❌
+       ↓
+9. Legal Hold
+       ↓
+10. Lock policy 🔒
+       ↓
+11. DELETE test again ❌
+       ↓
+12. READ test ✅
+       ↓
+13. Azure Portal screenshots
+       ↓
+14. Final report evidence
+
+===================================================================================
+
+What we should do!!
+                    ┌──────────────────────┐
+                    │   Azure Application   │
+                    │   / Azure CLI Demo    │
+                    └──────────┬───────────┘
+                               │
+                               ▼
+                    ┌──────────────────────┐
+                    │   Azure Storage       │
+                    │      Account          │
+                    │  Versioning Enabled   │
+                    └──────────┬───────────┘
+                               │
+                               ▼
+                    ┌──────────────────────┐
+                    │  audit-records       │
+                    │      Container       │
+                    │                      │
+                    │ Default Immutability│
+                    │     Policy          │
+                    └──────────┬───────────┘
+                               │
+               ┌───────────────┼──────────────┐
+               ▼               ▼              ▼
+        audit-001.json   audit-002.json   audit-003.json
+               │
+               ▼
+       ┌───────────────────┐
+       │ Retention Policy  │
+       │ e.g. 1 day        │
+       └───────────────────┘
+               │
+               ▼
+       DELETE / OVERWRITE
+               │
+               ▼
+          ❌ BLOCKED
